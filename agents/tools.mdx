@@ -1,0 +1,72 @@
+---
+title: "Tools"
+description: "Write custom tools with defineTool and use the tool context."
+icon: "wrench"
+---
+
+A tool is a TypeScript module in the agent's `tools/` directory. It default-exports `defineTool`. The input type of `execute` comes from the zod schema, so you don't restate it.
+
+```ts agents/support/tools/lookup-order.ts
+import { defineTool } from "valence";
+import { z } from "zod";
+
+export default defineTool({
+  name: "lookup-order",
+  description: "Look up an order by its ID and return its status.",
+  schema: z.object({
+    orderId: z.string().describe("The order ID, like ORD-1234."),
+  }),
+  async execute({ orderId }, ctx) {
+    const res = await fetch(`https://api.example.com/orders/${orderId}`, {
+      headers: { authorization: `Bearer ${await ctx.secret("ORDERS_API_KEY")}` },
+    });
+    return await res.json();
+  },
+});
+```
+
+Then list it in the manifest by its `name`:
+
+```ts
+tools: ["lookup-order"],
+secrets: ["ORDERS_API_KEY"],
+```
+
+The build scans every `.ts` file in `tools/` and fails if the manifest names a tool it can't find.
+
+## Options
+
+| Option | Purpose |
+|---|---|
+| `name` | Identifier the model sees. Letters, digits, `_`, and `-`. |
+| `description` | Required and non-empty. The model reads it to decide when to call the tool. |
+| `schema` | A zod schema for the input. Use `.describe()` on fields to guide the model. |
+| `requiresApproval` | `true` makes every call wait for a person. It overrides the agent's approval list. |
+| `timeout` | How long one call may run, from `"1 second"` to `"30 minutes"`. Default `"10 minutes"`. A call that runs over becomes an error result, and the run continues. |
+| `execute` | `(input, ctx) => Promise<output>`. The return value is JSON-encoded as the tool result. |
+
+A thrown error becomes an error tool result. The model sees the message and the run continues.
+
+## The tool context
+
+`execute` receives a `ctx` with these members:
+
+| Member | Does |
+|---|---|
+| `ctx.sandbox()` | The conversation's container. See [Sandbox](/agents/sandbox). |
+| `ctx.artifacts` | Store files in R2 and get download links. See [Artifacts](/agents/sandbox#artifacts). |
+| `ctx.secret(name)` | The value of a Worker secret the agent lists in `secrets`. |
+| `ctx.memory()` | The agent's memory store. Throws unless the agent has `memory: true`. |
+| `ctx.spawnSubagent({ agent, task })` | Start a child run without waiting for it. See [Subagents](/agents/subagents). |
+| `ctx.channel` | Where the turn came from: `http`, `slack`, `schedule`, or `subagent`, plus channel details. |
+| `ctx.env` | The Worker's bindings. The model never sees them. |
+
+<Warning>
+  Don't return a secret or put one in an error message. The harness scrubs known secret values from tool results, but don't rely on that.
+</Warning>
+
+## Reserved names
+
+- `delegate` is reserved for agents with `subagents`.
+- The `memory_` prefix is reserved for agents with `memory: true`.
+- A custom tool can't start with an integration's prefix, such as `datadog_`.

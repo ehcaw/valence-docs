@@ -1,0 +1,71 @@
+---
+title: "CLI"
+description: "Every valence command and global option."
+icon: "terminal"
+---
+
+Run the CLI as `valence` when it's installed, or as `node bin/valence.mjs` from the Valence repo.
+
+```bash
+valence <command> [options]
+```
+
+## Project and build
+
+| Command | Does |
+|---|---|
+| `init [dir]` | Scaffold a new project. Default: the current directory. |
+| `build` | Compile the registry, bundle the Worker, and generate `.valence/main.tf.json` |
+| `dev` | Run the harness locally with `wrangler dev` |
+
+## Infrastructure
+
+| Command | Does |
+|---|---|
+| `plan` | Preview infrastructure changes with `tofu plan` |
+| `deploy` | Build, then provision and upload with `tofu apply` |
+| `destroy` | Tear down the environment with `tofu destroy` |
+
+## Secrets
+
+| Command | Does |
+|---|---|
+| `secrets set <NAME>` | Set a Worker secret from stdin. Never stored in Terraform state. |
+| `secrets list` | List secret names on the deployed Worker |
+| `secrets rm <NAME>` | Remove a Worker secret |
+
+## Runs and approvals
+
+| Command | Does |
+|---|---|
+| `approve <agent>/<conversationId> <runId> <callId> [--deny] [--reason <text>] [--by <who>]` | Approve or deny a tool call that waits on a person |
+| `runs get <agent>/<conversationId> <runId>` | Show a run's status, reply, pending approvals, and subagent runs |
+| `runs list [--agent <name>] [--conversation <id>] [--parent <runId>] [--limit <n>]` | List recent runs from the D1 index. `--parent` lists a run's subagents. |
+
+## Integrations, schedules, and Slack
+
+| Command | Does |
+|---|---|
+| `integrations list [--agent <name>]` | List agents' MCP integrations and the tools each offers now |
+| `schedules list [--agent <name>]` | List agents' cron schedules |
+| `schedules run <agent> <name> [--wait]` | Run a schedule now. With `--wait`, print the reply. |
+| `slack manifest <agent> [--url <base>]` | Print a Slack app manifest for the agent's Slack channel |
+
+## Global options
+
+| Option | Applies to | Does |
+|---|---|---|
+| `--env <name>` | All | Target an environment from `valence.config.ts`. Default: `defaultEnv`. |
+| `--json` | Where supported | Machine-readable output |
+| `-y`, `--yes` | `deploy`, `destroy` | Skip confirmation prompts |
+| `--detailed-exitcode` | `plan` | Exit 2 when changes are pending |
+| `--allow-untracked` | `build`, `plan`, `deploy` | Ship agent directories git doesn't track |
+| `--force` | `destroy` | Skip the check for Workers that service-bind the harness |
+| `--skip-containers` | `deploy` | Don't build or push the sandbox image, or touch its container app |
+| `--url <url>` | `approve`, `runs`, `schedules`, `slack` | Harness URL. Default: the environment's `workers.dev` URL. |
+| `-v`, `--verbose` | All | Verbose logging |
+| `-h`, `--help` | All | Show help |
+
+## Credentials
+
+Deploy commands read credentials from the environment. See [Deploy](/deploy/deploy#prerequisites). `approve`, `runs`, and `schedules` send `VALENCE_API_TOKEN`.

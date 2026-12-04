@@ -1,0 +1,118 @@
+---
+title: "Quickstart"
+description: "Run the Valence harness locally and send a message to an agent."
+icon: "rocket"
+---
+
+This guide runs the harness on your machine with `wrangler dev`. You send a message to the `default` reference agent, watch it call a tool, and approve a gated call.
+
+## Prerequisites
+
+- Node.js 20 or later
+- A Cloudflare account with an [AI Gateway](https://developers.cloudflare.com/ai-gateway/) and a gateway token, or an Anthropic API key
+- Docker, if you want sandbox tools to work locally. The harness boots without it.
+
+## Run the harness
+
+<Steps>
+  <Step title="Install dependencies">
+    Clone the Valence repository and install its packages.
+
+    ```bash
+    git clone git@github.com:IHSten/valence.git
+    cd valence
+    npm install
+    ```
+  </Step>
+  <Step title="Configure the model route">
+    Models go through AI Gateway by default, billed by the gateway, so you don't need a provider key. Export the gateway token in your shell. `valence dev` passes it to wrangler without putting it in argv.
+
+    ```bash
+    export VALENCE_CLOUDFLARE_AI_GATEWAY_TOKEN=cfut_...
+    ```
+
+    Then create `.dev.vars` in the repo root. This file is git-ignored.
+
+    ```bash .dev.vars
+    CF_ACCOUNT_ID=your-account-id
+    GATEWAY_ID=valence-gateway
+    ```
+
+    <Accordion title="Call Anthropic directly instead">
+      To bypass the gateway, set these in `.dev.vars` instead:
+
+      ```bash .dev.vars
+      MODEL_ROUTE=direct
+      ANTHROPIC_API_KEY=sk-ant-...
+      ```
+    </Accordion>
+  </Step>
+  <Step title="Start the harness">
+    ```bash
+    npm run dev
+    ```
+
+    This compiles the agent registry, applies local D1 migrations, and starts `wrangler dev` on `http://localhost:8787`. Container builds are skipped when Docker isn't running.
+
+    <Note>
+      Locally, the API is open unless you export `VALENCE_API_TOKEN`. A deployed Worker always requires a token. See [Authentication](/deploy/authentication).
+    </Note>
+  </Step>
+</Steps>
+
+## Send a message
+
+Post a message to the `default` agent in a conversation named `my-convo`. The `?wait=1` parameter blocks until the turn finishes or stops on an approval.
+
+```bash
+curl -s -X POST "http://localhost:8787/agents/default/my-convo/messages?wait=1" \
+  -H 'content-type: application/json' \
+  -d '{"text":"Use the echo tool to echo hello, then tell me what it returned."}'
+```
+
+The response contains the run's status, the final reply, and every message the turn added:
+
+```json
+{
+  "runId": "…",
+  "status": "complete",
+  "reply": "…",
+  "messages": ["user", "assistant (toolCalls)", "tool", "assistant"]
+}
+```
+
+## Approve a gated tool call
+
+The `default` agent's `shout` tool requires approval. Ask the agent to use it:
+
+```bash
+curl -s -X POST "http://localhost:8787/agents/default/my-convo/messages?wait=1" \
+  -H 'content-type: application/json' \
+  -d '{"text":"Shout the word hello."}'
+```
+
+This time the status is `waiting`, and `pendingApprovals` lists the call. Approve it with the CLI, using the `runId` and `callId` from the response:
+
+```bash
+node bin/valence.mjs approve default/my-convo <runId> <callId> --url http://localhost:8787
+node bin/valence.mjs runs get default/my-convo <runId> --url http://localhost:8787
+```
+
+The run resumes, executes `shout`, and finishes with a reply.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="How it works" icon="workflow" href="/get-started/how-it-works">
+    What happens between your request and the reply.
+  </Card>
+  <Card title="Write an agent" icon="file-code" href="/agents/manifest">
+    Create your own agent directory.
+  </Card>
+  <Card title="Stream events" icon="radio" href="/reference/events">
+    Follow a turn live over WebSocket.
+  </Card>
+  <Card title="Deploy" icon="cloud-upload" href="/deploy/deploy">
+    Ship the harness to your Cloudflare account.
+  </Card>
+</Columns>

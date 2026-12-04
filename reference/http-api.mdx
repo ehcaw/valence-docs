@@ -1,0 +1,69 @@
+---
+title: "HTTP API"
+description: "Every route the harness Worker serves."
+icon: "server"
+---
+
+Send `Authorization: Bearer <VALENCE_API_TOKEN>` on every route except `/`, `/health`, the Slack webhooks, and share links. See [Authentication](/deploy/authentication).
+
+## Conversations
+
+| Method | Route | Does |
+|---|---|---|
+| `POST` | `/agents/:agent/:conversationId/messages[?wait=1]` | Start a turn. Body: `{ "text", "user"? }`. Returns `202 { runId }`, or the result with `wait`. Accepts an `Idempotency-Key` header. |
+| `GET` | `/agents/:agent/:conversationId/messages` | Conversation history, including tool calls and results |
+| `GET` | `/agents/:agent/:conversationId/ws` | WebSocket event stream. Auth: bearer header or `?token=`. |
+
+## Runs and approvals
+
+| Method | Route | Does |
+|---|---|---|
+| `GET` | `/agents/:agent/:conversationId/runs/:runId` | Run status, `reply`, `pendingApprovals`, and `children` |
+| `POST` | `/agents/:agent/:conversationId/runs/:runId/approvals/:callId` | Decide a gated call. Body: `{ "approved", "reason"?, "by"? }`. Returns `202`, or `409` if the call isn't pending. |
+| `GET` | `/runs/:runId` | Run status, final `reply`, `truncated`, and `error` |
+| `GET` | `/runs?agent=&conversationId=&parentRunId=&before=&limit=` | Recent runs from the D1 index, newest first |
+| `GET` | `/conversations?agent=&before=&limit=` | Recently active conversations from the D1 index |
+
+## Artifacts
+
+| Method | Route | Does |
+|---|---|---|
+| `GET` | `/agents/:agent/:conversationId/artifacts` | List the conversation's artifacts |
+| `GET` | `/agents/:agent/:conversationId/artifacts/:runId/:name` | Download an artifact. Add `?sign=<seconds>` to mint a share link instead. |
+| `GET` | `/share/:agent/:conversationId/:runId/:name?exp=&sig=` | Download with a share link, no credentials |
+
+## Schedules and integrations
+
+| Method | Route | Does |
+|---|---|---|
+| `GET` | `/schedules?agent=` | List cron schedules |
+| `POST` | `/agents/:agent/schedules/:name/run[?wait=1]` | Run a schedule now |
+| `GET` | `/integrations?agent=` | List integrations and the tools each offers now |
+
+## Channels
+
+| Method | Route | Does |
+|---|---|---|
+| `POST` | `/slack/:agent/events` | Slack Events API webhook |
+| `POST` | `/slack/:agent/interactions` | Slack approval buttons |
+
+## Health
+
+| Method | Route | Does |
+|---|---|---|
+| `GET` | `/`, `/health` | Returns `{ "ok": true, "service": "valence" }` |
+
+## Errors
+
+Errors return JSON with an `error` message.
+
+| Status | Meaning |
+|---|---|
+| `400` | Invalid body, ID, or query parameter |
+| `401` | Missing or invalid credentials |
+| `403` | The caller may not use this agent |
+| `404` | Unknown route, agent, or schedule. An unknown agent's response lists the agents the caller may use. |
+| `405` | Wrong method for the route |
+| `409` | The approval was already decided or isn't pending |
+| `426` | `/ws` was called without a WebSocket upgrade |
+| `503` | The run workflow isn't ready yet after a first deploy. Retry after `Retry-After`. |

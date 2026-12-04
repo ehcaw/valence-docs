@@ -1,0 +1,74 @@
+---
+title: "valence.config.ts"
+description: "Reference for the project config: account, AI Gateway, state, environments, and GitHub App."
+icon: "settings"
+---
+
+`valence.config.ts` default-exports `defineConfig`. It is validated when the build loads it.
+
+```ts valence.config.ts
+import { defineConfig } from "valence";
+
+export default defineConfig({
+  account: { id: process.env.CF_ACCOUNT_ID ?? "REPLACE_WITH_ACCOUNT_ID" },
+  aiGateway: { id: "valence-gateway" },
+  state: { backend: "r2", bucket: "valence-tfstate" },
+  defaultEnv: "dev",
+  environments: {
+    dev: { resourcePrefix: "valence-dev" },
+    staging: { resourcePrefix: "valence-staging" },
+    prod: { resourcePrefix: "valence-prod" },
+    test: { resourcePrefix: "valence-test", sandbox: { maxInstances: 1 } },
+  },
+  defaults: { model: "claude-opus-4-8" },
+});
+```
+
+## Fields
+
+<ResponseField name="account.id" type="string" required>
+  The Cloudflare account ID. With a placeholder, `VALENCE_CLOUDFLARE_ACCOUNT_ID` supplies it at deploy time.
+</ResponseField>
+
+<ResponseField name="aiGateway.id" type="string">
+  The AI Gateway that model calls go through.
+</ResponseField>
+
+<ResponseField name="state" type="object">
+  Where OpenTofu keeps state. `backend` is `"r2"`, and `bucket` names the bucket. `valence plan` creates the bucket if it's missing.
+</ResponseField>
+
+<ResponseField name="defaultEnv" type="string" default="dev">
+  The environment the CLI targets without `--env`.
+</ResponseField>
+
+<ResponseField name="environments" type="Record<string, Environment>" default="{ dev: { resourcePrefix: 'valence-dev' } }">
+  Deployment environments by name.
+
+  <Expandable title="Environment">
+    <ResponseField name="resourcePrefix" type="string" required>
+      Prefix for every resource the environment creates: the Worker, D1 database, buckets, and container app.
+    </ResponseField>
+    <ResponseField name="auth.mode" type="'token' | 'access'" default="token">
+      How callers authenticate. See [Authentication](/deploy/authentication).
+    </ResponseField>
+    <ResponseField name="access.allow" type="object">
+      Overrides the project's `access.allow` for this environment.
+    </ResponseField>
+    <ResponseField name="sandbox" type="object">
+      Overrides agents' `instanceType` and `maxInstances` in this environment.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="defaults" type="object">
+  Project-wide defaults: `model`, and `sandbox.instanceType`.
+</ResponseField>
+
+<ResponseField name="github" type="GithubApp">
+  The GitHub App that `github()` integrations read through. Create it with `githubApp({ appId, installationId, privateKey })`. `privateKey` is a `secret()` reference. See [GitHub](/integrations/github).
+</ResponseField>
+
+<ResponseField name="access" type="object">
+  Cloudflare Access settings for `access`-mode environments. `teamDomain` is the Zero Trust team, such as `acme` or `acme.cloudflareaccess.com`, and is looked up from the account when omitted. `allow` takes `emails` and `emailDomains`.
+</ResponseField>

@@ -1,0 +1,64 @@
+---
+title: "How it works"
+description: "How a message becomes a durable, checkpointed agent turn on Cloudflare."
+icon: "workflow"
+---
+
+Valence splits each conversation into two layers. A Durable Object owns the conversation. A Workflow runs each turn.
+
+```mermaid
+flowchart TD
+  C[HTTP client / Slack / Cron] --> W[Worker: router and channel adapters]
+  W -->|normalize, authenticate| DO[ConversationAgent Durable Object]
+  DO -->|one instance per turn| WF[AgentRunWorkflow]
+  WF --> M[AI Gateway → Claude]
+  WF --> S[Sandbox container]
+  WF --> SA[Subagent runs]
+  WF -->|events| DO
+  DO -->|WebSocket| C
+```
+
+## The conversation: a Durable Object
+
+Each conversation is one `ConversationAgent` Durable Object, built on the Agents SDK. It is the system of record for the conversation's messages, and it streams events to clients over WebSocket.
+
+A conversation is addressed by agent name and conversation ID: `/agents/:agent/:conversationId`. You choose the ID for HTTP conversations. Channels derive it: a Slack thread maps to `slack:{team}:{channel}:{thread_ts}`.
+
+## The turn: a Workflow
+
+Each message starts one `AgentRunWorkflow` instance. The workflow runs the tool-calling loop:
+
+1. Call the model. This is a checkpointed step.
+2. If the model calls tools, run each call as its own checkpointed step.
+3. Append the results and loop, up to the agent's `maxSteps` (default 24).
+4. When the model stops calling tools, persist the reply and finish.
+
+Because every model call and tool call is a separate step, a crash or a redeploy resumes the run where it stopped. Completed steps are not re-run. Model calls retry with exponential backoff.
+
+<Note>
+  Token streaming is a side effect of the model step. If a step retries, it streams again from the start. Clients discard deltas from an older attempt. See [Events](/reference/events).
+</Note>
+
+## Pauses cost nothing
+
+A run can wait without using compute:
+
+- **Approvals.** A gated tool call waits on `step.waitForEvent` until a person decides or the timeout passes. See [Approvals](/agents/approvals).
+- **Subagents.** A parent that delegates waits for its children's results the same way. See [Subagents](/agents/subagents).
+
+## Where data lives
+
+| Store | Holds |
+|---|---|
+| Durable Object SQL | Conversation messages and live state |
+| D1 (`<prefix>-harness`) | Index of runs and conversations, approvals audit, artifact index |
+| R2 (`<prefix>-artifacts`) | Files that runs produce |
+| `MemoryStore` Durable Object | Per-agent persistent memory, when enabled |
+
+## The build step
+
+Workers have no filesystem at runtime. `valence build` compiles every agent directory into a registry of static imports, bundles the Worker, and generates OpenTofu JSON in `.valence/`. The manifests are the source of truth. The generated files are git-ignored.
+
+## Isolation
+
+Agents run `embedded` by default: every agent in a project shares one Worker. A per-agent `worker` mode on Workers for Platforms is planned but not implemented.

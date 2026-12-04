@@ -1,0 +1,32 @@
+---
+title: "Testing"
+description: "Run Valence's unit, integration, and live deploy test suites."
+icon: "flask-conical"
+---
+
+Valence has three test layers. Verify a change by running a real turn through the Durable Object and Workflow path, not only the type checker.
+
+```bash
+npm run typecheck          # compile the registry, then tsc --noEmit
+npm run lint               # biome check
+npm test                   # unit tests: pure Node, no network
+npm run test:coverage      # unit tests with v8 coverage
+npm run test:integration   # real wrangler dev against a scripted mock model
+npm run test:deploy        # live: deploy HEAD to the test env, run turns, destroy it
+```
+
+## Integration tests
+
+`test:integration` runs `wrangler dev` with the real Durable Object, Workflows, D1, R2, and WebSockets, against a scripted mock model.
+
+When Docker is running, it starts containers and also runs the sandbox tests: `run-code` with approval, state across turns, and `/workspace/out` artifacts. Without Docker, it prints a skip notice and checks the "needs Docker" error. Set `VALENCE_TEST_NO_DOCKER=1` to force that mode.
+
+## Live deploy tests
+
+`test:deploy` needs the [deploy variables](/deploy/deploy#prerequisites). It deploys a clean worktree of `HEAD`, so commit first. It uses a deployed scripted-model Worker, so it needs no model key. It tears everything down, then asserts that nothing named `valence-test*` is left on the account.
+
+| Variable | Effect |
+|---|---|
+| `VALENCE_KEEP_DEPLOY=1` | Keep the environment after the run |
+| `VALENCE_TEST_AI_GATEWAY=1` | Add a real Claude turn through AI Gateway |
+| `VALENCE_TEST_SANDBOX=1` | Build and push the image, create a container app with one instance, and run one real `run-code` turn. Costs money and needs Docker. Without it, the suite deploys with `--skip-containers`. |

@@ -1,0 +1,63 @@
+---
+title: "Schedules"
+description: "Start agent turns on a cron schedule, or run a schedule by hand."
+icon: "calendar-clock"
+---
+
+A schedule starts a turn on a cron. Each schedule is a module in the agent's `schedules/` directory. The file name is the schedule's name.
+
+## Add a schedule
+
+List the schedule in the manifest with its cron and module path:
+
+```ts agents/ops/agent.ts
+schedules: [{ cron: "0 9 * * 1-5", run: "./schedules/daily-digest.ts" }],
+```
+
+Then write the module with `defineSchedule`:
+
+```ts agents/ops/schedules/daily-digest.ts
+import { defineSchedule } from "valence";
+
+export default defineSchedule({
+  message: "Summarize yesterday's open incidents.",
+  conversation: "shared",
+});
+```
+
+Crons are in UTC and take 5 numeric fields: minute, hour, day of month, month, day of week.
+
+## Options
+
+| Option | Description |
+|---|---|
+| `message` | The user message the run starts with. Fixed text, or a function of the firing: `({ scheduledTime, cron }) => string`. The function may be async. |
+| `conversation` | `"shared"` (default) continues one conversation, `schedule:<agent>:<name>`, on every run. `"per-run"` starts a fresh conversation each time, `schedule:<agent>:<name>:<scheduledTime>`. |
+
+```ts
+message: ({ scheduledTime }) =>
+  `It is ${new Date(scheduledTime).toISOString()}. Summarize the last 24 hours.`,
+```
+
+## Run a schedule now
+
+Run any schedule by hand, locally or deployed:
+
+```bash
+valence schedules list
+valence schedules run default new-year --wait   # prints the reply
+```
+
+Or over HTTP: `POST /agents/:agent/schedules/:name/run[?wait=1]`. The response matches `POST …/messages`, plus the `conversationId` the run used.
+
+## How firings work
+
+When a cron fires, the Worker's `scheduled()` handler starts a turn for every schedule on that cron. Each firing carries a dedupe ID made of the schedule and the scheduled time, so a firing delivered twice starts one run.
+
+In `valence dev`, fire a cron yourself:
+
+```bash
+curl "http://127.0.0.1:8787/cdn-cgi/local/scheduled?cron=0+0+1+1+*"
+```
+
+Add `&time=<epoch ms>` to set the scheduled time.

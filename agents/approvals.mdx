@@ -1,0 +1,72 @@
+---
+title: "Approvals"
+description: "Make tool calls wait for a person to approve or deny them."
+icon: "hand"
+---
+
+A gated tool call pauses the run until a person decides. The run waits on a Workflows event, so it uses no compute while it waits, for up to days.
+
+## Gate a tool
+
+A tool waits for approval when either of these is true:
+
+- The tool sets `requiresApproval: true` in `defineTool`.
+- The agent lists the tool in `approvals.tools`.
+
+```ts agents/coder/agent.ts
+export default defineAgent({
+  name: "coder",
+  model: "claude-opus-4-8",
+  instructions: "./instructions.md",
+  tools: ["run-code", "save-artifact"],
+  approvals: { tools: ["run-code"], timeout: "1 day" },
+});
+```
+
+A tool's own `requiresApproval` always wins over the agent's list. `timeout` is how long a call waits before it counts as denied. The default is `"3 days"`.
+
+MCP integrations have their own policy. See [MCP integrations](/integrations/mcp#approvals).
+
+## What happens while a run waits
+
+1. The run records the pending call and emits an `approval.requested` event.
+2. The run's status becomes `waiting`, and `pendingApprovals` lists the call.
+3. A person approves or denies the call.
+4. The run emits `approval.resolved`. An approved call runs. A denied or timed-out call becomes an error tool result that explains why, and the model continues.
+
+If the model makes several gated calls in one step, the run waits for them one at a time, in call order.
+
+## Decide a call
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    valence approve default/my-convo <runId> <callId>
+    valence approve default/my-convo <runId> <callId> --deny --reason "not today"
+    ```
+
+    The CLI targets `--url`, or the environment's `workers.dev` URL by default.
+  </Tab>
+  <Tab title="HTTP">
+    ```bash
+    curl -X POST "$URL/agents/default/my-convo/runs/$RUN_ID/approvals/$CALL_ID" \
+      -H "authorization: Bearer $VALENCE_API_TOKEN" \
+      -H 'content-type: application/json' \
+      -d '{"approved": true, "reason": "looks fine", "by": "sam"}'
+    ```
+
+    Returns `202`. Returns `409` if the call isn't pending, for example because someone already decided it.
+  </Tab>
+  <Tab title="Slack">
+    When a Slack-started run reaches a gated call, the bot posts **Approve** and **Deny** buttons in the thread. See [Slack approvals](/channels/slack#approvals).
+  </Tab>
+</Tabs>
+
+The first decision wins. Every later attempt on the same call gets a `409`.
+
+## Find waiting runs
+
+```bash
+valence runs get default/my-convo <runId>
+valence runs list --agent default
+```

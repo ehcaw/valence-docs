@@ -1,0 +1,48 @@
+---
+title: "HTTP and WebSocket"
+description: "Talk to an agent over the HTTP API and follow turns live over WebSocket."
+icon: "globe"
+---
+
+Every agent has the `http` channel unless its manifest sets `channels` without it. The HTTP channel is the harness API itself.
+
+## Start a turn
+
+```bash
+curl -s -X POST "$URL/agents/default/my-convo/messages" \
+  -H "authorization: Bearer $VALENCE_API_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"text": "Hello"}'
+```
+
+The body takes `text` and an optional `user`. The response is `202` with a `runId`. Add `?wait=1` to block until the turn completes or waits on an approval.
+
+### Retry safely
+
+Send an `Idempotency-Key` header with 1 to 200 printable ASCII characters. A repeated key returns the original run with `duplicate: true` and starts nothing new.
+
+### The first deploy
+
+On the first deploy of an environment, the run workflow can take a minute or two to accept runs. Until it does, `POST …/messages` returns `503` with `Retry-After` and records nothing, so retry.
+
+## Read results
+
+| Route | Returns |
+|---|---|
+| `GET /agents/:agent/:conversationId/messages` | The conversation's history, including tool calls and results |
+| `GET /agents/:agent/:conversationId/runs/:runId` | Run status, `reply`, `pendingApprovals`, and `children` |
+| `GET /runs/:runId` | Run status, final `reply`, `truncated`, and `error` |
+
+The history from `GET …/messages` is authoritative.
+
+## Stream a conversation
+
+Connect to the conversation's WebSocket to receive one JSON event per frame:
+
+```txt
+wss://<host>/agents/:agent/:conversationId/ws?token=<token>
+```
+
+Authenticate with a bearer header or the `token` query parameter. See [Events](/reference/events) for every event type.
+
+The full list of routes is in the [HTTP API reference](/reference/http-api).

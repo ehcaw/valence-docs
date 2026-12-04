@@ -1,0 +1,72 @@
+---
+title: "GitHub"
+description: "Let an agent read code, history, pull requests, and commits through a GitHub App."
+icon: "github"
+---
+
+An agent can read a fixed list of repositories as the project's GitHub App. Access is read-only. Every call uses a token narrowed to one repository and minted for that use. The model and the sandbox never hold the App's private key.
+
+## Configure the App and the agent
+
+Name the App once in `valence.config.ts`:
+
+```ts valence.config.ts
+import { defineConfig, githubApp, secret } from "valence";
+
+export default defineConfig({
+  // ...
+  github: githubApp({ appId: 123, installationId: 456, privateKey: secret("GITHUB_APP_KEY") }),
+});
+```
+
+Then give an agent the repositories it may read:
+
+```ts agents/codebase/agent.ts
+import { defineAgent, github } from "valence";
+
+export default defineAgent({
+  name: "codebase",
+  model: "claude-opus-4-8",
+  instructions: "./instructions.md",
+  integrations: [github({ repos: ["IHSten/valence", { repo: "acme/big", history: "full" }] })],
+  resources: { sandbox: { image: "./container/Dockerfile" } },
+});
+```
+
+Repositories are `"owner/name"` strings or `{ repo, history }` objects. Clones are shallow unless `history: "full"`. Blame and log deepen a shallow clone on demand.
+
+## Tools
+
+The integration's default name is `github`, so its tools have the `github_` prefix.
+
+| Tool | Source | Needs a sandbox |
+|---|---|---|
+| `github_ls`, `github_read`, `github_grep` | A clone in the agent's sandbox | Yes |
+| `github_blame`, `github_log` | A clone in the agent's sandbox | Yes |
+| `github_repo`, `github_prs`, `github_pr` | GitHub REST API | No |
+| `github_commits`, `github_commit` | GitHub REST API | No |
+
+Without a sandbox, the agent gets only the API tools.
+
+## Set up the GitHub App
+
+<Steps>
+  <Step title="Create the App">
+    In GitHub, go to **Settings** → **Developer settings** → **GitHub Apps** and create an App. It needs no webhook. Give it these repository permissions, all read-only: **Contents**, **Metadata**, and **Pull requests**.
+  </Step>
+  <Step title="Install it">
+    Install the App on the repositories your agents should read. The installation ID is the number at the end of the installation's settings URL.
+  </Step>
+  <Step title="Store the private key">
+    Generate a private key and store it as a secret:
+
+    ```bash
+    valence secrets set GITHUB_APP_KEY < key.pem
+    ```
+
+    Locally, put it in `.dev.vars` with `\n` for newlines. GitHub's PKCS#1 key works as issued.
+  </Step>
+  <Step title="Add the IDs to the config">
+    Put the App ID and installation ID in `valence.config.ts`. The Valence repo reads them from `GITHUB_APP_ID` and `GITHUB_APP_INSTALLATION_ID`. Without them, the `codebase` agent builds without its GitHub tools and prints a warning.
+  </Step>
+</Steps>

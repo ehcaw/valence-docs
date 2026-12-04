@@ -1,0 +1,74 @@
+---
+title: "Deploy"
+description: "Deploy the harness and its agents to your Cloudflare account with OpenTofu."
+icon: "cloud-upload"
+---
+
+Deploys are generated from the manifests. `valence deploy` compiles `agents/*/agent.ts` and `valence.config.ts` into OpenTofu JSON, then applies it. State lives in R2 with S3-native locking.
+
+## Prerequisites
+
+- `tofu` (OpenTofu) or `terraform` on your `PATH`
+- These environment variables. The generic `CLOUDFLARE_*` names also work.
+
+| Variable | Used for |
+|---|---|
+| `VALENCE_CLOUDFLARE_API_TOKEN` | The Cloudflare provider and the Workers API |
+| `VALENCE_CLOUDFLARE_ACCOUNT_ID` | The target account, when `valence.config.ts` has a placeholder |
+| `VALENCE_CLOUDFLARE_ACCESS_KEY_ID`, `VALENCE_CLOUDFLARE_SECRET_ACCESS_KEY` | The R2 state backend |
+| `VALENCE_CLOUDFLARE_S3_ENDPOINT` | Optional R2 endpoint override |
+| `VALENCE_CLOUDFLARE_AI_GATEWAY_TOKEN` | The model credential. `deploy` syncs it as the Worker's `AI_GATEWAY_TOKEN` secret. |
+| `VALENCE_API_TOKEN` | The API bearer token. `deploy` syncs it as a secret. |
+
+## Plan, deploy, destroy
+
+```bash
+valence plan    --env dev   # build and tofu plan; creates the state bucket if it's missing
+valence deploy  --env dev   # build and tofu apply; prints the workers.dev URL
+valence destroy --env dev
+```
+
+`--env` picks an environment from `valence.config.ts`. Without it, the CLI uses `defaultEnv`.
+
+<Warning>
+  Commit your agents first. `build`, `plan`, and `deploy` refuse agent directories that git doesn't track, unless you pass `--allow-untracked`.
+</Warning>
+
+## What each environment gets
+
+Each environment gets its own resources, named from its `resourcePrefix`:
+
+- A Worker, `<prefix>`
+- A run workflow
+- A harness D1 database, `<prefix>-harness`, bound as `DB`. `deploy` applies `migrations/` to it after `tofu apply`.
+- An artifacts bucket, `<prefix>-artifacts`
+- Its own state key
+
+## Models
+
+Model calls go through the account's AI Gateway, `aiGateway.id` in `valence.config.ts`, using only the gateway token. The gateway bills usage through unified billing, so keep credits topped up. A non-retryable model error, such as a `401` or `402`, fails the run at once with the gateway's message.
+
+## Secrets survive applies
+
+Secret values never enter Terraform state. You set them out of band with `valence secrets set`, and applies keep them. See [Secrets](/deploy/secrets).
+
+## The first deploy
+
+On the first deploy of an environment, the new run workflow can take a minute or two to accept runs. Until then, `POST …/messages` returns `503` with `Retry-After` and records nothing. Clients can retry.
+
+## Sandbox containers
+
+When an agent declares `resources.sandbox`, `valence deploy` also builds and pushes the image and creates or updates the container application, `<prefix>-sandbox`.
+
+- This needs Docker on the deploying machine and the Workers Paid plan.
+- Containers cost money while they run. Idle sandboxes sleep after 10 minutes.
+- The image is rebuilt only when its build context changes.
+- `--skip-containers` leaves the image and the container app alone.
+
+## Tear down
+
+`valence destroy` removes the container app and its images too.
+
+- It empties `<prefix>-artifacts` only with `-y`. Without `-y`, it refuses when artifacts exist.
+- It refuses while another Worker has a service binding to the harness. `--force` skips that check.
+- After a destroy, R2 won't re-create a bucket with the same name for about 60 seconds.

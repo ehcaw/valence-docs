@@ -1,0 +1,58 @@
+---
+title: "Memory"
+description: "Give an agent a persistent file tree shared by all of its conversations."
+icon: "brain"
+---
+
+An agent with memory keeps a tree of text files, such as `MEMORY.md` and `people/sam.md`, that every one of its conversations can read and write.
+
+## Turn on memory
+
+```ts agents/default/agent.ts
+export default defineAgent({
+  name: "default",
+  model: "claude-opus-4-8",
+  instructions: "./instructions.md",
+  memory: true,
+});
+```
+
+The store is a per-agent `MemoryStore` Durable Object.
+
+## Built-in tools
+
+With `memory: true`, the model gets these tools:
+
+| Tool | Does |
+|---|---|
+| `memory_read` | Read a file |
+| `memory_write` | Create or overwrite a file |
+| `memory_edit` | Replace exactly one occurrence of `old_text` with `new_text`, atomically |
+| `memory_delete` | Delete a file |
+| `memory_list` | List files, optionally under a prefix |
+| `memory_search` | Search file contents |
+
+Custom tools can't use the `memory_` prefix.
+
+## Recall
+
+At the start of each turn, the run reads `MEMORY.md` (up to 8 KB) and the list of file paths (up to 200), and adds both to the system prompt. The model knows what it remembers without spending a tool call. Everything else is read on demand.
+
+Keep `MEMORY.md` as a short index that points to other files. Say so in the agent's instructions.
+
+## Use memory from a custom tool
+
+```ts
+const mem = ctx.memory();
+await mem.write("notes/today.md", "Shipped the fix.");
+const file = await mem.read("MEMORY.md");
+const hits = await mem.search("deploy", 5);
+```
+
+Writes are attributed to the run that made them.
+
+## Limits
+
+- A write replaces the file. There is no version history.
+- The Durable Object handles one request at a time, so concurrent conversations don't lose each other's edits.
+- Every user of an agent shares its memory. There is no per-user isolation yet.

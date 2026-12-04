@@ -1,0 +1,77 @@
+---
+title: "Sandbox and artifacts"
+description: "Run code in a per-conversation container and save the files it produces."
+icon: "box"
+---
+
+An agent that declares a sandbox gets an isolated container per conversation. The container keeps its files across the conversation's turns.
+
+## Declare a sandbox
+
+```ts agents/coder/agent.ts
+resources: { sandbox: { image: "./container/Dockerfile", instanceType: "basic" } },
+```
+
+| Field | Values |
+|---|---|
+| `image` | Path to a Dockerfile. The repo's `container/Dockerfile` is the Sandbox SDK base image plus Python 3. Extend it with your own. |
+| `instanceType` | `lite`, `basic`, `standard-1`, `standard-2`, `standard-3`, or `standard-4` |
+| `maxInstances` | The most containers that may run at once |
+
+An environment can override `instanceType` and `maxInstances`. See [Configuration](/reference/configuration).
+
+## Use the sandbox from a tool
+
+```ts
+const sb = ctx.sandbox(); // id: sbx:<conversationId>
+const { stdout, exitCode } = await sb.exec("python3 -c 'print(6*7)'", { timeoutMs: 10_000 });
+await sb.writeFile("/workspace/notes.txt", "hi");
+const notes = await sb.readFile("/workspace/notes.txt");
+const files = await sb.listFiles("/workspace");
+```
+
+The container starts the first time a tool calls `ctx.sandbox()`. Idle sandboxes sleep after 10 minutes.
+
+<Warning>
+  Nothing from the Worker's environment reaches the sandbox. The only variables a command sees are the ones a tool passes in `env` to that one `exec` call.
+</Warning>
+
+Without Docker, `valence dev` still boots, but a call to `ctx.sandbox()` fails the tool call with a message to start Docker.
+
+## The `run-code` tool
+
+The `coder` reference agent includes `run-code`. Copy `agents/coder/tools/run-code.ts` into your agent to use it.
+
+| Input | Description |
+|---|---|
+| `language` | `python`, `node`, or `bash` |
+| `code` | The program to run |
+| `timeoutSec` | Kill the program after this many seconds. Default 60, maximum 300. |
+
+The working directory is `/workspace`. Each output stream is capped at 16 KB. `run-code` isn't gated by default. The `coder` agent gates it with `approvals.tools`.
+
+## Artifacts
+
+Artifacts are files a run produces, stored in R2 at `<agent>/<conversationId>/<runId>/<name>`. Two things create them:
+
+- A `run-code` program writes files to `/workspace/out`. Up to 10 new files per run are collected, at most 10 MB each.
+- A tool calls `ctx.artifacts`:
+
+  ```ts
+  const ref = await ctx.artifacts.put("report.md", "# Report\n…", { contentType: "text/markdown" });
+  const plot = await ctx.artifacts.fromSandbox("/workspace/plots/a.png");
+  ```
+
+Each artifact is indexed in D1 and announced with an `artifact.created` event.
+
+### Download artifacts
+
+- **With credentials:** `GET /agents/:agent/:conversationId/artifacts/:runId/:name`
+- **List a conversation's files:** `GET /agents/:agent/:conversationId/artifacts`
+- **With a share link:** `/share/<agent>/<conversationId>/<runId>/<name>?exp=…&sig=…` works without credentials for up to 7 days. The artifact reference a tool gets back includes one. Add `?sign=<seconds>` to the download route to mint a fresh link.
+
+Share links are signed with the Worker's `VALENCE_LINK_KEY` secret, which `valence deploy` generates on the first deploy. Replace it with `valence secrets set VALENCE_LINK_KEY` to revoke every link.
+
+## Deploying containers
+
+When any agent declares a sandbox, `valence deploy` builds and pushes the image and creates the environment's container application, `<prefix>-sandbox`. This needs Docker on the deploying machine and the Workers Paid plan. See [Deploy](/deploy/deploy#sandbox-containers).

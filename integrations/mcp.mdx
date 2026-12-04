@@ -1,0 +1,83 @@
+---
+title: "MCP integrations"
+description: "Connect an agent to an external service through the service's MCP server."
+icon: "plug"
+---
+
+An agent can use an external service through that service's MCP server. You declare the server in the manifest and refer to credentials by name. The values stay in Worker secrets.
+
+## Declare an integration
+
+```ts agents/oncall/agent.ts
+import { defineAgent, mcp, secret } from "valence";
+
+export default defineAgent({
+  name: "oncall",
+  model: "claude-opus-4-8",
+  instructions: "./instructions.md",
+  integrations: [
+    mcp("datadog", {
+      url: "https://mcp.datadoghq.com/v1/mcp?toolsets=core",
+      headers: { Authorization: secret("DATADOG_TOKEN", { prefix: "Bearer " }) },
+      tools: ["search_datadog_logs", "get_datadog_metric"],
+      approve: [],
+    }),
+  ],
+});
+```
+
+Then set the secret:
+
+```bash
+valence secrets set DATADOG_TOKEN   # deployed; locally, add it to .dev.vars
+```
+
+## Options
+
+| Option | Default | Description |
+|---|---|---|
+| `name` | Required | Kebab-case, at most 24 characters, unique per agent. It prefixes the tool names. |
+| `url` | Required | The server's Streamable HTTP endpoint. Must be `https`, or `http` to `localhost`. |
+| `headers` | `{}` | Request headers. Use `secret("NAME")` for credentials. |
+| `tools` | Every tool | Server tool names to offer the model. |
+| `approve` | `"writes"` | Which calls wait for a person. See below. |
+| `timeout` | `"30 seconds"` | Per-call timeout. |
+
+## Tool names
+
+The model sees each server tool as `<integration>_<tool>`. In the example, `search_datadog_logs` becomes `datadog_search_datadog_logs`.
+
+## Approvals
+
+`approve` decides which calls wait for a person:
+
+- `"writes"` gates every tool the server doesn't mark read-only.
+- `"all"` gates every tool.
+- A list gates exactly those server tool names. `[]` gates nothing. Every name must also be in `tools` when you set `tools`.
+
+## Runtime behavior
+
+- Each run lists the server's tools once, at its start. If the server is down, the run continues without them and emits `integration.unavailable`.
+- The harness scrubs secret values from tool results.
+- The client supports stateless MCP and falls back to sessions for older servers. It accepts JSON and SSE responses.
+
+## Check what an integration offers
+
+```bash
+valence integrations list --agent oncall
+```
+
+This lists the tools each integration offers right now. The HTTP equivalent is `GET /integrations?agent=oncall`.
+
+## Datadog setup
+
+The `oncall` reference agent uses Datadog's MCP server.
+
+1. Create a Datadog service-account access token with the `mcp_read` permission, plus read access to logs, metrics, monitors, incidents, and APM.
+2. Ask a Datadog org admin to enable MCP.
+3. Set the token: `valence secrets set DATADOG_TOKEN`.
+4. For a Datadog site other than US1, set `DATADOG_MCP_URL` when you build.
+
+## Secret references
+
+`secret(name, { prefix })` names a Worker secret instead of embedding its value. The harness resolves it when it makes the request, so the value never appears in the registry or in Terraform state. See [Secrets](/deploy/secrets).

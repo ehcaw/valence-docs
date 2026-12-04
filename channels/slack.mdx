@@ -1,0 +1,136 @@
+---
+title: "Slack"
+description: "Reach an agent from Slack with mentions, DMs, watched channels, and reactions."
+icon: "slack"
+---
+
+Add `slack()` to an agent's channels to reach it from Slack. Each agent is its own Slack app in one workspace. The agent's triggers decide which Slack messages start a turn.
+
+## Configure the channel
+
+```ts agents/oncall/agent.ts
+import { defineAgent, slack } from "valence";
+
+export default defineAgent({
+  name: "oncall",
+  model: "claude-opus-4-8",
+  instructions: "./instructions.md",
+  channels: [
+    "http",
+    slack({
+      triggers: [
+        { on: "mention" },
+        { on: "dm" },
+        // Every top-level message in #alerts, including ones that alerting bots post.
+        { on: "message", channels: ["C07ALERTS"], from: "any" },
+        // Someone reacts :secreview: to a message.
+        { on: "reaction", emoji: "secreview" },
+      ],
+    }),
+  ],
+});
+```
+
+## Triggers
+
+An event starts a turn if any trigger matches. The default is `[{ on: "mention" }, { on: "dm" }]`.
+
+| Trigger | Fires on | Options |
+|---|---|---|
+| `mention` | `@bot` in a channel the bot is in | `channels` |
+| `dm` | A message in a DM with the bot | None |
+| `message` | Every top-level message in the listed channels | `channels` (required), `from`: `"humans"` (default), `"bots"`, or `"any"`, `match`: a regex on the text |
+| `thread_reply` | A reply in a thread where the agent has already answered | `scope: "participating"` |
+| `reaction` | Someone adds one of the emoji to a message | `emoji` (a name or a list, colons optional), `channels` |
+
+Give channels by ID, such as `C07ALERTS`, not by name. The bot must still be invited to each channel.
+
+### Rules for every trigger
+
+- The agent never responds to its own messages.
+- Bot messages are ignored unless the trigger sets `from: "bots"` or `"any"`. Alerting tools like PagerDuty and Datadog post as bots.
+- Edits, deletes, and joins are ignored.
+- Each Slack thread is one conversation. A top-level message starts a new one, and the agent replies in its thread.
+
+### Watched channels can stay silent
+
+Nobody asked the agent a question on a `message` trigger. The turn's system prompt says so and lets the agent answer exactly `NO_REPLY`. Then nothing is posted. The 👀 reaction still appears and disappears, which shows the agent looked.
+
+Datadog and PagerDuty post with empty text, so the agent reads message text from attachments and blocks too. `match` regexes test that combined text.
+
+### Reactions
+
+A reaction trigger gives the agent the message and its thread, and the agent replies in that thread. It runs once per message and emoji, however many people react, even on a message that already started a turn.
+
+## Channel options
+
+| Option | Default | Description |
+|---|---|---|
+| `triggers` | Mention and DM | See above |
+| `progress` | `"reaction"` | `"reaction"` adds 👀 while the turn runs. `"placeholder"` posts "thinking…" and replaces it with the reply. `"none"` shows nothing. |
+| `tools` | All tools | `{ include: [...] }` or `{ exclude: [...] }` to narrow the agent's tools on Slack |
+| `instructions` | None | Path to extra instructions for Slack turns |
+| `approvers` | Turn starter | Slack user IDs allowed to approve gated calls |
+| `secrets` | `{AGENT}_SLACK_*` | Override the `botToken` and `signingSecret` secret names |
+
+## Set up the Slack app
+
+<Steps>
+  <Step title="Deploy">
+    Run `valence deploy` so the events URL exists.
+  </Step>
+  <Step title="Create the app from a manifest">
+    ```bash
+    valence slack manifest oncall > slack-app.json
+    ```
+
+    Go to [api.slack.com/apps](https://api.slack.com/apps), click **Create New App** → **From a manifest**, and paste the JSON. Scopes and event subscriptions come from the triggers. When you change triggers, regenerate the manifest and update the app.
+  </Step>
+  <Step title="Set the signing secret">
+    Copy the signing secret from the app's **Basic Information** page:
+
+    ```bash
+    valence secrets set ONCALL_SLACK_SIGNING_SECRET
+    ```
+
+    Then retry the request URL check under **Event Subscriptions**. It fails until the secret is set.
+  </Step>
+  <Step title="Install the app and set the bot token">
+    Install the app to the workspace and set its `xoxb-` bot token:
+
+    ```bash
+    valence secrets set ONCALL_SLACK_BOT_TOKEN
+    ```
+  </Step>
+  <Step title="Invite the bot">
+    Run `/invite @oncall` in every channel it should read or answer in.
+  </Step>
+</Steps>
+
+Secret names default to `{AGENT}_SLACK_BOT_TOKEN` and `{AGENT}_SLACK_SIGNING_SECRET`, with the agent name in upper snake case. `valence deploy` warns when one isn't set.
+
+## Approvals
+
+When a Slack-started run reaches a gated tool call, the bot posts **Approve** and **Deny** buttons in the thread. By default, only the person who started the turn can decide. To name approvers, list Slack user IDs:
+
+```ts
+slack({ approvers: ["U07ONCALL1", "U07ONCALL2"] })
+```
+
+Anyone else who clicks gets a private "not allowed" message. The HTTP approve route works for the same calls, and the first decision wins.
+
+## Local development
+
+Slack needs a public URL.
+
+1. Put both secrets in `.dev.vars` and run `valence dev`.
+2. Start a tunnel: `cloudflared tunnel --url http://localhost:8787`.
+3. Generate the manifest with the tunnel URL:
+
+   ```bash
+   valence slack manifest oncall --url https://<tunnel>.trycloudflare.com
+   ```
+
+## How requests are verified
+
+Slack calls `POST /slack/:agent/events` and `POST /slack/:agent/interactions`. These routes don't take the API token. Instead, the harness checks Slack's HMAC signature and rejects requests older than 5 minutes. Retried and duplicate events map to one inbound ID, so they start one run.

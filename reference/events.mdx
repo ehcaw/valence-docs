@@ -1,0 +1,47 @@
+---
+title: "Events"
+description: "The JSON events a conversation streams over WebSocket."
+icon: "radio"
+---
+
+Connect to `/agents/:agent/:conversationId/ws` to receive one JSON event per frame. Every event carries `v: 1`, the `runId` it belongs to, `at` (epoch milliseconds), and a `type`. The TypeScript type is `ValenceEvent`, exported from `valence`.
+
+Ignore event types you don't recognize. New ones are added without a version bump.
+
+```ts
+const ws = new WebSocket(`wss://${host}/agents/default/my-convo/ws?token=${token}`);
+ws.onmessage = (e) => {
+  const event = JSON.parse(e.data);
+  if (event.type === "llm.delta") process.stdout.write(event.text);
+};
+```
+
+## Event types
+
+| Type | Fields |
+|---|---|
+| `run.started` | `agent`, `conversationId` |
+| `run.completed` | `reply`, `steps`, `truncated` |
+| `run.errored` | `error` |
+| `llm.started` | `step`, `attempt` |
+| `llm.delta` | `step`, `attempt`, `seq`, `text` |
+| `llm.finished` | `step`, `attempt`, `finishReason`, `toolCalls` |
+| `tool.called` | `step`, `attempt`, `callId`, `tool`, `input` |
+| `tool.result` | `step`, `attempt`, `callId`, `tool`, `content`, `isError?` |
+| `approval.requested` | `callId`, `tool`, `input` |
+| `approval.resolved` | `callId`, `approved`, `reason?`, `by?`, `timedOut?` |
+| `subagent.started` | `callId`, `agent`, `childRunId`, `conversationId` |
+| `subagent.finished` | `callId`, `agent`, `childRunId`, `status`: `complete`, `errored`, or `timeout` |
+| `integration.unavailable` | `integration`, `error` |
+| `artifact.created` | `key`, `name`, `size`, `contentType`, `url` |
+| `messages.appended` | `count` |
+
+## Handle retries
+
+If a model step retries, it streams again from the start. When an event arrives with a newer `attempt` for a `(runId, step)`, discard the deltas you collected for that step.
+
+The authoritative history is whatever `GET /agents/:agent/:conversationId/messages` returns. Use the stream for live display, and the history for anything you store.
+
+## Follow subagents
+
+A `subagent.started` event names the child's `conversationId`. Open that conversation's stream to follow the child.

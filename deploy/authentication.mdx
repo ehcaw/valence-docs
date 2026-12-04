@@ -1,0 +1,63 @@
+---
+title: "Authentication"
+description: "How callers authenticate to the harness API."
+icon: "lock"
+---
+
+Every route except `/` and `/health` requires authentication. Channel webhooks and share links use their own checks.
+
+## API token
+
+Today, environments authenticate with a shared bearer token, `VALENCE_API_TOKEN`:
+
+```bash
+curl "$URL/runs" -H "authorization: Bearer $VALENCE_API_TOKEN"
+```
+
+- `valence deploy` syncs the token from your shell to the Worker.
+- A deployed Worker without the token rejects every request. It fails closed.
+- `valence approve`, `runs`, and `schedules` send the token from your shell.
+- Locally, `valence dev` injects the token if you export it. With no token set, the local API is open.
+
+## Routes with their own checks
+
+| Route | Authenticated by |
+|---|---|
+| `/slack/:agent/*` | Slack's request signature |
+| `/share/…` | An expiring signature from `VALENCE_LINK_KEY` |
+| `/`, `/health` | Open |
+
+## Cloudflare Access
+
+<Warning>
+  Access-based authentication is in progress. It isn't the default yet, and parts of it aren't built. Use the API token for now.
+</Warning>
+
+Valence is moving to Cloudflare Access as the default for every caller. The plan:
+
+- People sign in through Access in a browser or the CLI.
+- Machines use revocable Access service tokens.
+- Slack keeps its signature check behind a path bypass.
+- The harness verifies the Access JWT itself and records who did what, including who approved each call.
+
+An environment chooses one mode with `auth.mode`: `"access"` or `"token"`. The two are exclusive per environment.
+
+```ts valence.config.ts
+environments: {
+  prod: { resourcePrefix: "valence-prod", auth: { mode: "access" } },
+},
+access: {
+  teamDomain: "acme",
+  allow: { emailDomains: ["acme.com"] },
+},
+```
+
+### Per-agent access
+
+An agent can limit who may use it: send messages, read conversations, approve calls, run schedules, or see it in listings.
+
+```ts
+access: { allow: { emails: ["sam@acme.com"], groups: ["oncall"], serviceTokens: true } },
+```
+
+Without `access`, anyone the environment admits can use the agent. Callers who can't use an agent get a `403`, and a `404` for an unknown agent lists only the agents they may use.

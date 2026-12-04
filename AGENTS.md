@@ -1,37 +1,50 @@
-> **First-time setup**: Customize this file for your project. Prompt the user to customize this file for their project.
-> If you can run shell commands, run `mint instructions` before any Mintlify task. It prints current guidance for this CLI version. Check it before:
-> - building automations, CI, or scripts for these docs (Mintlify has built-in automations, Autopilot, and CI checks)
-> - changing who can read the docs, publishing, custom domains, or AI and agent features (MCP, llms.txt, skill.md, assistant)
->
-> If `mint` is not installed or says "Unknown command", run `npx mint@latest instructions`.
-> For broader Mintlify product knowledge, install the Mintlify skill: `npx skills add https://mintlify.com/docs`
+# Valence docs: agent instructions
 
-# Documentation project instructions
+Docs for **Valence**, a filesystem-first, multi-agent harness on Cloudflare. Built with
+[Mintlify](https://mintlify.com): MDX pages plus `docs.json`. Theme: `sequoia`, `themeVersion: 2`.
 
-## About this project
+Run `mint instructions` (or `npx mint@latest instructions`) before Mintlify-specific work.
 
-- This is a documentation site built on [Mintlify](https://mintlify.com)
-- Pages are MDX files with YAML frontmatter
-- Configuration lives in `docs.json`
-- Use the Mintlify MCP server, `https://mcp.mintlify.com`, to edit content and settings via MCP
-- Use the Mintlify docs MCP server, `https://www.mintlify.com/docs/mcp`, to query information about using Mintlify via MCP
+## Source of truth
 
-## Terminology
+- Source repo: `IHSten/valence` (local checkout `~/mintlify/valence`).
+- Document **`origin/main` only**. Feature worktrees (`~/mintlify/valence-*`) are in-flight
+  branches; their features get docs when they merge. If a page needs to mention unmerged work,
+  put it behind a `<Warning>` and say it's in progress.
+- Never invent product facts. Read the code: `src/schema.ts` (manifest and config fields),
+  `src/define.ts` and `src/index.ts` (authoring API), `src/types.ts` (`ToolContext`, events),
+  `src/runtime/router.ts` (routes), `src/cli/index.ts` (`HELP`), `README.md`, `DESIGN.md`,
+  `docs/ROADMAP.md`.
 
-{/* Add product-specific terms and preferred usage */}
-{/* Example: Use "workspace" not "project", "member" not "user" */}
+## Syncing with the source
 
-## Style preferences
+Last synced source commit: **`2ed5b74`** (origin/main, 2026-12-04).
 
-{/* Add any project-specific style rules below */}
+To update:
 
-- Use active voice and second person ("you")
-- Keep sentences concise — one idea per sentence
-- Use sentence case for headings
-- Bold for UI elements: Click **Settings**
-- Code formatting for file names, commands, paths, and code references
+1. `git -C ~/mintlify/valence fetch origin`
+2. `git -C ~/mintlify/valence log --oneline <last-synced>..origin/main` and
+   `git -C ~/mintlify/valence diff <last-synced>..origin/main -- README.md src/ docs/ROADMAP.md agents/`
+3. Map each change to pages (table below), edit them, and update `reference/roadmap.mdx`.
+4. Run `mint validate` and `mint broken-links`.
+5. Update the "Last synced" commit above, commit, and push to `main`.
 
-## Content boundaries
+| Source | Pages |
+|---|---|
+| `src/schema.ts` agent manifest | `reference/agent-manifest.mdx`, `agents/*` |
+| `src/schema.ts` config | `reference/configuration.mdx` |
+| `src/cli/index.ts` | `reference/cli.mdx` |
+| `src/runtime/router.ts` | `reference/http-api.mdx`, `channels/http.mdx` |
+| `src/types.ts` `ValenceEventBody` | `reference/events.mdx` |
+| `src/types.ts` `ToolContext` | `agents/tools.mdx` |
+| Slack channel (`src/runtime/channels/`) | `channels/slack.mdx` |
+| MCP / GitHub (`src/runtime/mcp`, `src/runtime/github`) | `integrations/*` |
+| Deploy, containers, secrets (`src/cli`, `src/build`) | `deploy/*` |
+| `docs/ROADMAP.md` | `reference/roadmap.mdx` |
 
-{/* Define what should and shouldn't be documented */}
-{/* Example: Don't document internal admin features */}
+## Style
+
+- Active voice, second person ("you"). One idea per sentence.
+- Sentence case for headings. Bold for UI elements. Code formatting for files, commands, paths.
+- Icons use the Lucide library (`icons.library` in `docs.json`).
+- Model IDs in examples match the source repo's agents.

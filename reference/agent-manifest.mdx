@@ -1,0 +1,89 @@
+---
+title: "Agent manifest"
+description: "Every field defineAgent accepts, with defaults and validation rules."
+icon: "file-json"
+---
+
+`defineAgent` validates the manifest with zod and applies defaults. Unknown keys are errors.
+
+<ResponseField name="name" type="string" required>
+  Kebab-case: `a-z`, `0-9`, and `-`.
+</ResponseField>
+
+<ResponseField name="model" type="string" required>
+  The model ID, such as `claude-opus-4-8`.
+</ResponseField>
+
+<ResponseField name="instructions" type="string" required>
+  Path to the system prompt, relative to the agent directory.
+</ResponseField>
+
+<ResponseField name="tools" type="string[]" default="[]">
+  Tool names from the agent's `tools/` directory.
+</ResponseField>
+
+<ResponseField name="skills" type="string[]" default="[]">
+  Skill names from `skills/`. Skills are compiled but not yet loaded into context on demand.
+</ResponseField>
+
+<ResponseField name="temperature" type="number">
+  From 0 to 2.
+</ResponseField>
+
+<ResponseField name="maxSteps" type="number" default="24">
+  The most model calls in one turn.
+</ResponseField>
+
+<ResponseField name="approvals" type="object">
+  `tools`: tool names that wait for a person. `timeout`: a duration such as `"30 minutes"` or `"3 days"`, default `"3 days"`. See [Approvals](/agents/approvals).
+</ResponseField>
+
+<ResponseField name="access" type="object">
+  `allow`: who may use this agent in `access`-mode environments. Takes `emails`, `emailDomains`, `groups`, and `serviceTokens`. See [Authentication](/deploy/authentication#per-agent-access).
+</ResponseField>
+
+<ResponseField name="resources" type="object">
+  Cloudflare resources the agent needs.
+
+  <Expandable title="properties">
+    <ResponseField name="sandbox" type="object">
+      `image` (required), `instanceType` (`lite`, `basic`, `standard-1` to `standard-4`), `maxInstances`.
+    </ResponseField>
+    <ResponseField name="kv" type="{ binding }[]">KV namespaces.</ResponseField>
+    <ResponseField name="d1" type="{ binding, databaseName? }[]">D1 databases.</ResponseField>
+    <ResponseField name="r2" type="{ binding, bucketName? }[]">R2 buckets.</ResponseField>
+    <ResponseField name="queues" type="{ binding, queue?, producer? }[]">Queues.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="schedules" type="{ cron, run }[]" default="[]">
+  Cron schedules. `cron` has 5 numeric fields in UTC. `run` is the path to a schedule module. See [Schedules](/agents/schedules).
+</ResponseField>
+
+<ResponseField name="channels" type="(string | ChannelConfig)[]" default='["http"]'>
+  Entry points, at most one per type: `"http"`, `slack({...})`, or `"discord"`. Discord is declared but not yet implemented. See [Slack](/channels/slack).
+</ResponseField>
+
+<ResponseField name="secrets" type="string[]" default="[]">
+  Worker secrets custom tools may read with `ctx.secret()`. Unique, `UPPER_SNAKE_CASE`.
+</ResponseField>
+
+<ResponseField name="limits" type="object">
+  `maxSteps` and `cpuMs`.
+</ResponseField>
+
+<ResponseField name="isolation" type="'embedded' | 'worker'" default="embedded">
+  Only `embedded` is implemented.
+</ResponseField>
+
+<ResponseField name="memory" type="boolean" default="false">
+  Give the agent persistent memory. See [Memory](/agents/memory).
+</ResponseField>
+
+<ResponseField name="subagents" type="string[]" default="[]">
+  Agents this one may delegate to. See [Subagents](/agents/subagents).
+</ResponseField>
+
+<ResponseField name="integrations" type="Integration[]" default="[]">
+  `mcp(name, {...})` and `github({...})` entries. Names must be unique, and no custom tool may use an integration's `<name>_` prefix. See [MCP](/integrations/mcp) and [GitHub](/integrations/github).
+</ResponseField>

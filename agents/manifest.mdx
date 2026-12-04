@@ -1,0 +1,82 @@
+---
+title: "Write an agent"
+description: "Define an agent with agent.ts and instructions.md."
+icon: "file-code"
+---
+
+An agent is a directory under `agents/` with two required files: a manifest, `agent.ts`, and a system prompt, `instructions.md`.
+
+## Create the manifest
+
+`agent.ts` default-exports the result of `defineAgent`. The function validates the manifest when the build loads it, so a mistake fails the build with a path-qualified error.
+
+```ts agents/support/agent.ts
+import { defineAgent } from "valence";
+
+export default defineAgent({
+  name: "support",
+  model: "claude-opus-4-8",
+  instructions: "./instructions.md",
+  tools: ["lookup-order"],
+  channels: ["http"],
+});
+```
+
+Only `name`, `model`, and `instructions` are required. Every other field has a default.
+
+## Write the instructions
+
+`instructions` is a path relative to the agent directory. The build inlines the file into the registry, so the Worker never reads it at runtime.
+
+```md agents/support/instructions.md
+You help customers with their orders. Look up an order before you answer a question about it.
+```
+
+## Common fields
+
+| Field | Default | Purpose |
+|---|---|---|
+| `tools` | `[]` | Custom tools from the agent's `tools/` directory. See [Tools](/agents/tools). |
+| `maxSteps` | `24` | The most model calls in one turn. A turn that reaches it ends as `truncated`. |
+| `temperature` | Model default | A number from 0 to 2. |
+| `approvals` | None | Tools that wait for a person, and how long. See [Approvals](/agents/approvals). |
+| `channels` | `["http"]` | Entry points. See [Slack](/channels/slack). |
+| `resources` | None | A sandbox and other Cloudflare resources. See [Sandbox](/agents/sandbox). |
+| `memory` | `false` | Persistent memory shared by all conversations. See [Memory](/agents/memory). |
+| `schedules` | `[]` | Cron schedules. See [Schedules](/agents/schedules). |
+| `subagents` | `[]` | Agents this one may delegate to. See [Subagents](/agents/subagents). |
+| `integrations` | `[]` | MCP servers and GitHub repos. See [MCP](/integrations/mcp). |
+| `secrets` | `[]` | Worker secrets custom tools may read. See [Secrets](/deploy/secrets). |
+
+The [agent manifest reference](/reference/agent-manifest) lists every field and its validation rules.
+
+## A fuller example
+
+```ts agents/oncall/agent.ts
+import { defineAgent, mcp, secret, slack } from "valence";
+
+export default defineAgent({
+  name: "oncall",
+  model: "claude-opus-4-8",
+  instructions: "./instructions.md",
+  memory: true,
+  subagents: ["researcher"],
+  integrations: [
+    mcp("datadog", {
+      url: "https://mcp.datadoghq.com/v1/mcp?toolsets=core",
+      headers: { Authorization: secret("DATADOG_TOKEN", { prefix: "Bearer " }) },
+      approve: [],
+    }),
+  ],
+  channels: [
+    "http",
+    slack({
+      triggers: [{ on: "mention" }, { on: "message", channels: ["C07ALERTS"], from: "any" }],
+    }),
+  ],
+});
+```
+
+<Check>
+  The manifest is ordinary TypeScript, so you can read build-time environment variables, as in `url: process.env.DATADOG_MCP_URL ?? "https://…"`. Values resolve when the build runs, not at request time.
+</Check>
