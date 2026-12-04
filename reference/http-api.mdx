@@ -4,7 +4,7 @@ description: "Every route the harness Worker serves."
 icon: "server"
 ---
 
-Send `Authorization: Bearer <VALENCE_API_TOKEN>` on every route except `/`, `/health`, the Slack webhooks, and share links. See [Authentication](/deploy/authentication).
+Authenticate every route except `/`, `/health`, the channel webhooks, and share links. In `access` mode, sign in through Cloudflare Access or send a service token's `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers. In `token` mode, send `Authorization: Bearer <VALENCE_API_TOKEN>`. See [Authentication](/deploy/authentication).
 
 ## Conversations
 
@@ -38,7 +38,7 @@ Send `Authorization: Bearer <VALENCE_API_TOKEN>` on every route except `/`, `/he
 |---|---|---|
 | `GET` | `/schedules?agent=` | List cron schedules |
 | `POST` | `/agents/:agent/schedules/:name/run[?wait=1]` | Run a schedule now |
-| `GET` | `/integrations?agent=` | List integrations and the tools each offers now |
+| `GET` | `/integrations?agent=` | List MCP and browser integrations and the tools each offers now |
 
 ## Channels
 
@@ -47,10 +47,11 @@ Send `Authorization: Bearer <VALENCE_API_TOKEN>` on every route except `/`, `/he
 | `POST` | `/slack/:agent/events` | Slack Events API webhook |
 | `POST` | `/slack/:agent/interactions` | Slack approval buttons |
 
-## Health
+## Identity and health
 
 | Method | Route | Does |
 |---|---|---|
+| `GET` | `/whoami` | The verified caller (`principal`, `label`) and the `agents` they may use |
 | `GET` | `/`, `/health` | Returns `{ "ok": true, "service": "valence" }` |
 
 ## Errors

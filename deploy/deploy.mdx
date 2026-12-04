@@ -18,7 +18,10 @@ Deploys are generated from the manifests. `valence deploy` compiles `agents/*/ag
 | `VALENCE_CLOUDFLARE_ACCESS_KEY_ID`, `VALENCE_CLOUDFLARE_SECRET_ACCESS_KEY` | The R2 state backend |
 | `VALENCE_CLOUDFLARE_S3_ENDPOINT` | Optional R2 endpoint override |
 | `VALENCE_CLOUDFLARE_AI_GATEWAY_TOKEN` | The model credential. `deploy` syncs it as the Worker's `AI_GATEWAY_TOKEN` secret. |
-| `VALENCE_API_TOKEN` | The API bearer token. `deploy` syncs it as a secret. |
+| `VALENCE_API_TOKEN` | The API bearer token, for `token`-mode environments only. `deploy` syncs it as a secret. |
+| `VALENCE_ACCESS_CLIENT_ID`, `VALENCE_ACCESS_CLIENT_SECRET` | An Access service token the CLI sends to `access`-mode environments |
+
+For `access`-mode environments, the API token also needs **Access: Apps and Policies — Edit** and **Access: Service Tokens — Edit**. See [Authentication](/deploy/authentication).
 
 ## Plan, deploy, destroy
 
@@ -42,6 +45,7 @@ Each environment gets its own resources, named from its `resourcePrefix`:
 - A run workflow
 - A harness D1 database, `<prefix>-harness`, bound as `DB`. `deploy` applies `migrations/` to it after `tofu apply`.
 - An artifacts bucket, `<prefix>-artifacts`
+- In `access` mode, its Access apps and policies
 - Its own state key
 
 ## Models

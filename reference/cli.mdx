@@ -38,7 +38,7 @@ valence <command> [options]
 
 | Command | Does |
 |---|---|
-| `approve <agent>/<conversationId> <runId> <callId> [--deny] [--reason <text>] [--by <who>]` | Approve or deny a tool call that waits on a person |
+| `approve <agent>/<conversationId> <runId> <callId> [--deny] [--reason <text>]` | Approve or deny a tool call that waits on a person |
 | `runs get <agent>/<conversationId> <runId>` | Show a run's status, reply, pending approvals, and subagent runs |
 | `runs list [--agent <name>] [--conversation <id>] [--parent <runId>] [--limit <n>]` | List recent runs from the D1 index. `--parent` lists a run's subagents. |
 
@@ -46,10 +46,30 @@ valence <command> [options]
 
 | Command | Does |
 |---|---|
-| `integrations list [--agent <name>]` | List agents' MCP integrations and the tools each offers now |
+| `integrations list [--agent <name>]` | List agents' integrations, MCP and browser, and the tools each offers now |
 | `schedules list [--agent <name>]` | List agents' cron schedules |
 | `schedules run <agent> <name> [--wait]` | Run a schedule now. With `--wait`, print the reply. |
 | `slack manifest <agent> [--url <base>]` | Print a Slack app manifest for the agent's Slack channel |
+
+## Sign-in and Access
+
+These commands work with environments in `auth.mode: "access"`. See [Authentication](/deploy/authentication).
+
+| Command | Does |
+|---|---|
+| `login [--url <base>]` | Sign in to the environment in the browser |
+| `logout` | Revoke and forget that sign-in |
+| `tail <agent>/<conversationId>` | Print a conversation's live events over the WebSocket |
+| `access tokens create <name> [--expires 90d]` | Create an Access service token for CI or scripts. The secret is shown once. |
+| `access tokens list` | List the environment's service tokens |
+| `access tokens rotate <name> [--grace 24h]` | Rotate a token. The old secret works for the grace period. |
+| `access tokens revoke <name>` | Revoke a token |
+
+## Dashboard
+
+| Command | Does |
+|---|---|
+| `dashboard plan \| deploy \| destroy` | Manage the [fleet dashboard](/deploy/dashboard) for every `access`-mode environment |
 
 ## Global options
 
@@ -68,4 +88,9 @@ valence <command> [options]
 
 ## Credentials
 
-Deploy commands read credentials from the environment. See [Deploy](/deploy/deploy#prerequisites). `approve`, `runs`, and `schedules` send `VALENCE_API_TOKEN`.
+Deploy commands read credentials from the environment. See [Deploy](/deploy/deploy#prerequisites).
+
+`approve`, `runs`, and `schedules` authenticate based on the environment's mode:
+
+- `token` mode: they send `VALENCE_API_TOKEN`.
+- `access` mode: they use your `valence login` session, or the service token in `VALENCE_ACCESS_CLIENT_ID` and `VALENCE_ACCESS_CLIENT_SECRET`.

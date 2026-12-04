@@ -14,17 +14,18 @@ Valence is built in phases. This page tracks what's shipped on `main`.
 | 4 | Channels: Slack and Discord | Slack done. Discord in progress. |
 | 5 | Cron schedules and subagents | Done |
 | 6 | Integrations over MCP | Built and verified locally. Live acceptance pending. |
-| 7 | Cloudflare Access auth and a fleet dashboard | In progress |
-| 8 | Browser use through Kitesurf | Planned |
-| 9 | GitHub through a GitHub App | Done |
+| 7 | Cloudflare Access auth and a fleet dashboard | In progress. Access apps, service tokens, `valence login`, and per-agent access work. The dashboard is partly built. |
+| 8 | Browser use on Browser Run | In progress. `browser()` with browse and act tools works. Sessions, Live View, and auditing are next. |
+| 9 | GitHub through a GitHub App | Built and verified locally. Live check with a real App pending. |
+| 10 | Skills, evals, build polish | Not planned |
 
 ## Not built yet
 
 - **Discord channel.** You can declare `"discord"` in a manifest, but it doesn't handle traffic yet.
-- **Access as the default auth.** Environments use the API token today. See [Authentication](/deploy/authentication).
-- **Browser use.** Agents will declare a browser as an integration, like an MCP server.
+- **Access as the default auth.** Environments default to `auth.mode: "token"`. Opt in to Access per environment. See [Authentication](/deploy/authentication).
+- **Fleet read API.** The [dashboard](/deploy/dashboard) approximates fleet summaries until the harness serves them.
+- **Browser sessions.** Every browser call starts fresh. Chromium sessions that persist across calls and Live View links are planned.
 - **Skills loaded on demand.** `skills` are compiled into the registry but not loaded into context.
 - **`isolation: "worker"`.** Only `embedded` works.
 - **Secrets Store and per-user OAuth.** `ctx.userToken()` is a stub that throws.
 - **Multi-workspace Slack.** Each agent's Slack app serves one workspace.
-- **CLI commands** such as `login`, `logout`, `tail`, `chat`, and `agent new`.

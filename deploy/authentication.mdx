@@ -1,14 +1,93 @@
 ---
 title: "Authentication"
-description: "How callers authenticate to the harness API."
+description: "Protect an environment with Cloudflare Access or a shared API token."
 icon: "lock"
 ---
 
-Every route except `/` and `/health` requires authentication. Channel webhooks and share links use their own checks.
+Each environment picks one way for callers to authenticate, with `auth.mode` in `valence.config.ts`:
+
+- `"access"`: Cloudflare Access sits in front of the Worker. People sign in, and machines use service tokens.
+- `"token"`: callers send the shared `VALENCE_API_TOKEN`.
+
+The two modes are exclusive per environment. Today the default is `"token"`. Access will become the default in a later release.
+
+## Cloudflare Access
+
+```ts valence.config.ts
+export default defineConfig({
+  // ...
+  access: { allow: { emailDomains: ["example.com"], emails: ["contractor@gmail.com"] } },
+  environments: {
+    dev: { resourcePrefix: "valence-dev", auth: { mode: "access" } },
+  },
+});
+```
+
+`valence deploy` creates the environment's Access apps and policies. People sign in with your Zero Trust organization's login methods, such as Google or a one-time PIN. The harness verifies the Access JWT itself and records who sent each message and made each approval.
+
+- `access.allow` takes `emails` and `emailDomains`. An environment can override it with its own `access.allow`.
+- `access.teamDomain` names your Zero Trust team. It's looked up from the account when omitted.
+- The deploy API token needs **Access: Apps and Policies — Edit** and **Access: Service Tokens — Edit**. `plan` and `deploy` check this first.
+
+### Sign in from the CLI
+
+Run `valence login` once per environment:
+
+```bash
+valence login --env dev     # opens the browser, then prints who you signed in as
+valence runs list --env dev
+valence tail default/my-convo --env dev   # live events over the WebSocket
+valence logout --env dev
+```
+
+This uses Access Managed OAuth, so you don't need `cloudflared`. The CLI keeps a refresh token in `~/.config/valence/credentials.json` with mode `0600`. Each command refreshes the 15-minute access token silently, and Access re-checks its policy every time. After two weeks, you sign in again.
+
+Approvals made this way record your email. `approve --by` is deprecated.
+
+### Call the API from CI
+
+Machines use an Access service token, one per client:
+
+```bash
+valence access tokens create ci --expires 90d --env dev   # prints the secret once
+valence access tokens list --env dev
+valence access tokens rotate ci --grace 24h --env dev     # the old secret works 24 more hours
+valence access tokens revoke ci --env dev
+```
+
+Send both values as headers on every request:
+
+```bash
+curl "$URL/runs" \
+  -H "CF-Access-Client-Id: $VALENCE_ACCESS_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $VALENCE_ACCESS_CLIENT_SECRET"
+```
+
+The `valence` CLI sends them when you set `VALENCE_ACCESS_CLIENT_ID` and `VALENCE_ACCESS_CLIENT_SECRET`.
+
+Tokens are tagged `valence-env=<env>`, and the environment's policy admits them by that tag, so Terraform never holds a token or its secret. A missing or bad token gets a `401` or `403` at the edge. Runs and approvals record the caller as `service:<client id>`.
+
+### Paths that bypass Access
+
+These paths skip Access. The harness still checks each one.
+
+| Path | Checked by |
+|---|---|
+| `/health` | Open |
+| `/slack/*`, `/discord/*` | The platform's request signature |
+| `/share/*` | An expiring signature from `VALENCE_LINK_KEY` |
+
+### Check who you are
+
+`GET /whoami` returns the verified caller and the agents they may use:
+
+```json
+{ "principal": { … }, "label": "you@example.com", "agents": ["default", "oncall"] }
+```
 
 ## API token
 
-Today, environments authenticate with a shared bearer token, `VALENCE_API_TOKEN`:
+In `"token"` mode, callers send a shared bearer token:
 
 ```bash
 curl "$URL/runs" -H "authorization: Bearer $VALENCE_API_TOKEN"
@@ -19,45 +98,12 @@ curl "$URL/runs" -H "authorization: Bearer $VALENCE_API_TOKEN"
 - `valence approve`, `runs`, and `schedules` send the token from your shell.
 - Locally, `valence dev` injects the token if you export it. With no token set, the local API is open.
 
-## Routes with their own checks
+## Per-agent access
 
-| Route | Authenticated by |
-|---|---|
-| `/slack/:agent/*` | Slack's request signature |
-| `/share/…` | An expiring signature from `VALENCE_LINK_KEY` |
-| `/`, `/health` | Open |
+In `"access"` mode, an agent can limit who may use it: send messages, read conversations, approve calls, run schedules, or see it in listings.
 
-## Cloudflare Access
-
-<Warning>
-  Access-based authentication is in progress. It isn't the default yet, and parts of it aren't built. Use the API token for now.
-</Warning>
-
-Valence is moving to Cloudflare Access as the default for every caller. The plan:
-
-- People sign in through Access in a browser or the CLI.
-- Machines use revocable Access service tokens.
-- Slack keeps its signature check behind a path bypass.
-- The harness verifies the Access JWT itself and records who did what, including who approved each call.
-
-An environment chooses one mode with `auth.mode`: `"access"` or `"token"`. The two are exclusive per environment.
-
-```ts valence.config.ts
-environments: {
-  prod: { resourcePrefix: "valence-prod", auth: { mode: "access" } },
-},
-access: {
-  teamDomain: "acme",
-  allow: { emailDomains: ["acme.com"] },
-},
-```
-
-### Per-agent access
-
-An agent can limit who may use it: send messages, read conversations, approve calls, run schedules, or see it in listings.
-
-```ts
-access: { allow: { emails: ["sam@acme.com"], groups: ["oncall"], serviceTokens: true } },
+```ts agents/oncall/agent.ts
+access: { allow: { emails: ["sam@example.com"], groups: ["oncall"], serviceTokens: true } },
 ```
 
 Without `access`, anyone the environment admits can use the agent. Callers who can't use an agent get a `403`, and a `404` for an unknown agent lists only the agents they may use.

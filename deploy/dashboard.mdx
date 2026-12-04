@@ -1,0 +1,76 @@
+---
+title: "Fleet dashboard"
+description: "Deploy a web UI for every agent in every Access-protected environment."
+icon: "layout-dashboard"
+---
+
+<Warning>
+  The fleet dashboard is in progress. Some views fall back to approximations until the harness's fleet read API ships.
+</Warning>
+
+The fleet dashboard shows every agent in every environment you deploy from a project. You can drill down from the fleet to an agent, a conversation, and a single run, and you can send messages and approve calls from it.
+
+## Views
+
+| Path | Shows |
+|---|---|
+| `/` | An environment × agent matrix: health, runs and failures in the last 24 hours, waiting approvals, last activity, tokens. A "needs attention" list sits above it. |
+| `/env/:env/agent/:agent` | The agent's config, KPIs, 7-day sparklines, recent runs, conversations, and schedules with **Run now** |
+| `/env/:env/agent/:agent/c/:id` | A conversation's history, live over WebSocket, with send and approve |
+| `/env/:env/agent/:agent/c/:id/run/:runId` | A run's status, who started it, reply, approvals, subagents, artifacts, and timeline |
+
+## How it authenticates
+
+The dashboard sits behind Cloudflare Access. Its Worker forwards the signed-in user's verified Access JWT to each harness over a service binding, and the harness verifies it again. The dashboard holds no harness secret, and every action is recorded as the person who took it.
+
+It shows only environments with `auth.mode: "access"`. See [Authentication](/deploy/authentication).
+
+## Configure it
+
+```ts valence.config.ts
+dashboard: {
+  environments: ["dev", "prod"],
+  allow: { emailDomains: ["example.com"] },
+},
+```
+
+| Field | Default |
+|---|---|
+| `name` | `valence-dashboard` |
+| `environments` | Every `auth.mode: "access"` environment |
+| `allow` | The project's `access.allow` |
+
+<Note>
+  Leave short-lived environments out of `environments`. A dashboard binding to an environment blocks that environment's teardown.
+</Note>
+
+## Deploy it
+
+Run these from the project root, with the same `VALENCE_CLOUDFLARE_*` credentials as `valence deploy`:
+
+```bash
+valence dashboard plan
+valence dashboard deploy -y
+valence dashboard destroy
+```
+
+The deploy builds the dashboard into `.valence/dashboard/` and applies its own Terraform state, `valence-dashboard.tfstate`, in the project's R2 bucket. It creates an Access app and policy, the Worker, and one `HARNESS_<ENV>` service binding for each environment that's already deployed.
+
+Each harness must trust the dashboard's Access audience, and `valence deploy` adds it only once the dashboard exists. Deploy in this order:
+
+1. The environment: `valence deploy --env dev`
+2. The dashboard: `valence dashboard deploy`
+3. The environment again: `valence deploy --env dev`
+
+The dashboard deploy lists any environment that still needs step 3.
+
+## Run it locally
+
+```bash
+valence dev                 # terminal 1: a harness on :8787
+
+cd dashboard && npm install
+npm run dev                 # terminal 2: http://localhost:8788
+```
+
+The first `npm run dev` writes `dashboard/.dev.vars` with `HARNESS_URL_LOCAL=http://127.0.0.1:8787` and an Access bypass that works only for requests to localhost. Add `HARNESS_URL_<ENV>=<url>` lines to show more environments.

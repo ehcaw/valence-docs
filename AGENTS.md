@@ -18,13 +18,13 @@ Run `mint instructions` (or `npx mint@latest instructions`) before Mintlify-spec
 
 ## Syncing with the source
 
-Last synced source commit: **`2ed5b74`** (origin/main, 2026-12-04).
+Last synced source commit: **`4907632`** (origin/main, 2026-12-04).
 
 To update:
 
 1. `git -C ~/mintlify/valence fetch origin`
 2. `git -C ~/mintlify/valence log --oneline <last-synced>..origin/main` and
-   `git -C ~/mintlify/valence diff <last-synced>..origin/main -- README.md src/ docs/ROADMAP.md agents/`
+   `git -C ~/mintlify/valence diff <last-synced>..origin/main -- README.md src/ docs/ROADMAP.md agents/ dashboard/README.md valence.config.ts`
 3. Map each change to pages (table below), edit them, and update `reference/roadmap.mdx`.
 4. Run `mint validate` and `mint broken-links`.
 5. Update the "Last synced" commit above, commit, and push to `main`.
@@ -38,7 +38,9 @@ To update:
 | `src/types.ts` `ValenceEventBody` | `reference/events.mdx` |
 | `src/types.ts` `ToolContext` | `agents/tools.mdx` |
 | Slack channel (`src/runtime/channels/`) | `channels/slack.mdx` |
-| MCP / GitHub (`src/runtime/mcp`, `src/runtime/github`) | `integrations/*` |
+| MCP / GitHub / browser (`src/runtime/mcp`, `src/runtime/github`, `src/runtime/browser`) | `integrations/*` |
+| Access, login, service tokens (`src/runtime/access.ts`, `src/cli/oauth.ts`, `src/cli/access-tokens.ts`) | `deploy/authentication.mdx` |
+| Fleet dashboard (`dashboard/`, `src/cli/dashboard.ts`) | `deploy/dashboard.mdx` |
 | Deploy, containers, secrets (`src/cli`, `src/build`) | `deploy/*` |
 | `docs/ROADMAP.md` | `reference/roadmap.mdx` |
 

@@ -14,6 +14,7 @@ flowchart TD
   WF --> M[AI Gateway → Claude]
   WF --> S[Sandbox container]
   WF --> SA[Subagent runs]
+  WF --> B[Browser Run]
   WF -->|events| DO
   DO -->|WebSocket| C
 ```

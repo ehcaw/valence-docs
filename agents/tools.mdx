@@ -54,6 +54,7 @@ A thrown error becomes an error tool result. The model sees the message and the 
 | Member | Does |
 |---|---|
 | `ctx.sandbox()` | The conversation's container. See [Sandbox](/agents/sandbox). |
+| `ctx.browser(name?)` | One of the agent's browser integrations. See [Browser](/integrations/browser#use-the-browser-from-a-custom-tool). |
 | `ctx.artifacts` | Store files in R2 and get download links. See [Artifacts](/agents/sandbox#artifacts). |
 | `ctx.secret(name)` | The value of a Worker secret the agent lists in `secrets`. |
 | `ctx.memory()` | The agent's memory store. Throws unless the agent has `memory: true`. |

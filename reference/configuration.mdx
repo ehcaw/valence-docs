@@ -69,6 +69,10 @@ export default defineConfig({
   The GitHub App that `github()` integrations read through. Create it with `githubApp({ appId, installationId, privateKey })`. `privateKey` is a `secret()` reference. See [GitHub](/integrations/github).
 </ResponseField>
 
+<ResponseField name="dashboard" type="object">
+  The [fleet dashboard](/deploy/dashboard). `name` is its Worker name, default `valence-dashboard`. `environments` lists the environments it shows, default every `access`-mode environment. `allow` decides who may sign in, default the project's `access.allow`.
+</ResponseField>
+
 <ResponseField name="access" type="object">
   Cloudflare Access settings for `access`-mode environments. `teamDomain` is the Zero Trust team, such as `acme` or `acme.cloudflareaccess.com`, and is looked up from the account when omitted. `allow` takes `emails` and `emailDomains`.
 </ResponseField>

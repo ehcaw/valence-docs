@@ -52,10 +52,10 @@ If the model makes several gated calls in one step, the run waits for them one a
     curl -X POST "$URL/agents/default/my-convo/runs/$RUN_ID/approvals/$CALL_ID" \
       -H "authorization: Bearer $VALENCE_API_TOKEN" \
       -H 'content-type: application/json' \
-      -d '{"approved": true, "reason": "looks fine", "by": "sam"}'
+      -d '{"approved": true, "reason": "looks fine"}'
     ```
 
-    Returns `202`. Returns `409` if the call isn't pending, for example because someone already decided it.
+    In `access` mode, the harness records the verified caller as the approver. Returns `202`. Returns `409` if the call isn't pending, for example because someone already decided it.
   </Tab>
   <Tab title="Slack">
     When a Slack-started run reaches a gated call, the bot posts **Approve** and **Deny** buttons in the thread. See [Slack approvals](/channels/slack#approvals).

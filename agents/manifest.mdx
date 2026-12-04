@@ -45,7 +45,7 @@ You help customers with their orders. Look up an order before you answer a quest
 | `memory` | `false` | Persistent memory shared by all conversations. See [Memory](/agents/memory). |
 | `schedules` | `[]` | Cron schedules. See [Schedules](/agents/schedules). |
 | `subagents` | `[]` | Agents this one may delegate to. See [Subagents](/agents/subagents). |
-| `integrations` | `[]` | MCP servers and GitHub repos. See [MCP](/integrations/mcp). |
+| `integrations` | `[]` | MCP servers, GitHub repos, and browsers. See [MCP](/integrations/mcp). |
 | `secrets` | `[]` | Worker secrets custom tools may read. See [Secrets](/deploy/secrets). |
 
 The [agent manifest reference](/reference/agent-manifest) lists every field and its validation rules.
@@ -80,3 +80,7 @@ export default defineAgent({
 <Check>
   The manifest is ordinary TypeScript, so you can read build-time environment variables, as in `url: process.env.DATADOG_MCP_URL ?? "https://…"`. Values resolve when the build runs, not at request time.
 </Check>
+
+## Write agents with Claude Code
+
+The Valence repo includes a `write-agent` skill in `.claude/skills/`. In Claude Code, ask it to create an agent, add a tool or schedule, or connect Slack, Datadog, GitHub, or a browser, and it follows the manifest rules on this page.
