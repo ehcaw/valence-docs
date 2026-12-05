@@ -5,7 +5,7 @@ icon: "app-window"
 ---
 
 <Warning>
-  Browser use is in preview. Reading pages and scripted interactions work. Chromium sessions that persist across calls, Live View links, and the browser audit log are still in progress.
+  Browser use is in preview. Reading pages, scripted interactions, and the safety rules on this page work. Chromium sessions that persist across calls, Live View links, and the browser audit log are still in progress.
 </Warning>
 
 A browser integration gives the model tools that load web pages on [Cloudflare Browser Run](https://developers.cloudflare.com/browser-run/kitesurf/). You declare it in the manifest, like an MCP server.
@@ -29,7 +29,7 @@ The model gets `web_browse` and `web_act`. The build adds the Worker's `BROWSER`
 
 | Tool | Does | Default approval |
 |---|---|---|
-| `<name>_browse` | Load a page and read it | Runs without approval |
+| `<name>_browse` | Load a page and read it | Waits for a person, unless the integration has an `allow` list |
 | `<name>_act` | Load a page, run up to 20 actions in order, then read it | Waits for a person |
 
 Each call starts a fresh browser with no cookies or logins, so the model includes every step it needs in one call.
@@ -62,19 +62,42 @@ A target is `{ css }`, `{ text }` for visible text, or `{ role, name }`. Role ta
 
 If an action fails, the page is still read, so the model sees where it got to.
 
+- A `click`, `press`, or `submit` that starts a page load waits for the new page before the next action runs.
+- A `type` into a hidden or covered field fails with an error, rather than leaving the field empty for a later `submit`.
+- The browser uses a desktop viewport, so sites don't collapse inputs behind buttons.
+
 ## Options
 
 | Option | Default | Description |
 |---|---|---|
 | `engine` | `"kitesurf"` | `"kitesurf"` is fast and one-shot. `"chromium"` supports every action and target. |
 | `tools` | Both | `["browse"]`, `["act"]`, or both |
-| `approve` | `"writes"` | `"writes"` gates `act`. `"all"` gates both. A list gates exactly those tools. `[]` gates none. |
+| `approve` | `"writes"` with `allow`, `"all"` without | `"writes"` gates `act`. `"all"` gates both. A list gates exactly those tools. `[]` gates none. |
 | `allow` | Every public host | Hostname patterns the browser may reach |
 | `deny` | None | Hostname patterns it may never reach, even when `allow` matches |
 | `timeout` | 2 minutes for browse, 5 for act | Per-call timeout, at most 30 minutes |
 | `maxCallsPerRun` | `20` | Calls to this integration's tools per run, up to 200. Calls past it return an error and don't run. |
 
 `keepAlive` and `recording` apply only to `engine: "chromium"`.
+
+<Note>
+  Without an `allow` list, `browse` waits for approval by default too. A browser that can reach any host could carry conversation data out in a URL. Set `allow`, or set `approve` yourself, to change this.
+</Note>
+
+### Example: read-only status pages
+
+This integration can only read pages on an allow list, so nothing waits for approval:
+
+```ts
+browser("status", {
+  tools: ["browse"],
+  approve: [],
+  allow: ["www.cloudflarestatus.com", "www.githubstatus.com", "status.openai.com"],
+  maxCallsPerRun: 15,
+}),
+```
+
+Patterns match exact hosts. If a status page redirects to another host, list that host too.
 
 ## Domain policy
 
@@ -83,7 +106,7 @@ Patterns are hostnames. `example.com` matches exactly that host. `*.example.com`
 The policy applies to every request a page makes, not only navigations. A result lists the hosts it blocked. Some hosts are always refused, whatever the policy says:
 
 - `localhost` and private, loopback, link-local, and reserved IP addresses
-- The harness's own hostnames, so a page can't steer the browser into the API
+- The deployed harness's own `workers.dev` host, so a page can't steer the browser into the API. `valence deploy` sets this up.
 
 ## Untrusted page content
 

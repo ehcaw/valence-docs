@@ -19,6 +19,10 @@ flowchart TD
   DO -->|WebSocket| C
 ```
 
+<Frame caption="From manifest to running agent: build, generate infrastructure, deploy, and the runtime on the Cloudflare edge.">
+  <img src="/images/architecture.png" alt="Valence architecture: agent manifests are built into a registry and OpenTofu config, deployed with valence deploy, and run as a Worker, a ConversationAgent Durable Object, and an AgentRunWorkflow that call storage, the sandbox, integrations, and AI Gateway." />
+</Frame>
+
 ## The conversation: a Durable Object
 
 Each conversation is one `ConversationAgent` Durable Object, built on the Agents SDK. It is the system of record for the conversation's messages, and it streams events to clients over WebSocket.

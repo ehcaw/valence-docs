@@ -18,7 +18,7 @@ Run `mint instructions` (or `npx mint@latest instructions`) before Mintlify-spec
 
 ## Syncing with the source
 
-Last synced source commit: **`4907632`** (origin/main, 2026-12-04).
+Last synced source commit: **`1f92aa4`** (origin/main, 2026-12-04).
 
 To update:
 

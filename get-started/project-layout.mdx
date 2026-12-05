@@ -50,6 +50,7 @@ The Valence repository ships these agents. Use them as starting points.
 | `coder` | `run-code` in a sandbox, gated on approval, and `save-artifact` |
 | `oncall` | Datadog over MCP with read-only tools |
 | `codebase` | Reading GitHub repos through a GitHub App |
+| `oncall-bot` | A Slack on-call agent that combines everything: mention, reaction, and watched-channel triggers, Datadog over MCP, GitHub, a read-only status-page browser, a sandbox, and memory |
 
 <Warning>
   `valence build`, `plan`, and `deploy` refuse agent directories that git doesn't track. Commit new agents before you deploy, or pass `--allow-untracked`.
